@@ -44,7 +44,7 @@ class CommentSerializer(serializers.ModelSerializer):
 class TaskSerializer(serializers.ModelSerializer):
     assigned_to_name = serializers.CharField(source='assigned_to.name', read_only=True, default=None)
     meeting_title = serializers.CharField(source='meeting.title', read_only=True, default=None)
-    comments = CommentSerializer(many=True, read_only=True)
+    comments = serializers.SerializerMethodField()
 
     class Meta:
         model = Task
@@ -52,6 +52,15 @@ class TaskSerializer(serializers.ModelSerializer):
         extra_kwargs = {
             'created_at': {'required': False},
         }
+
+    def get_comments(self, obj):
+        # The task board only needs comments when a task detail is opened.
+        # Serializing all comments for every task makes the list response very
+        # large and issues a separate query for each task.
+        view = self.context.get('view')
+        if getattr(view, 'action', None) == 'retrieve':
+            return CommentSerializer(obj.comments.all(), many=True).data
+        return []
 
     def to_representation(self, instance):
         data = super().to_representation(instance)

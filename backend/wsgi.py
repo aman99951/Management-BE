@@ -5,14 +5,12 @@ os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'backend.settings')
 import django
 django.setup()
 
-from django.core.management import call_command
 from django.contrib.sites.models import Site
 from django.db import connection
 from allauth.socialaccount.models import SocialApp
 
 try:
     connection.ensure_connection()
-    call_command('migrate', '--no-input', stdout=None, stderr=None)
     Site.objects.update_or_create(
         pk=1,
         defaults={

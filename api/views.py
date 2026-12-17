@@ -355,8 +355,18 @@ class MeetingViewSet(viewsets.ModelViewSet):
         })
 
 class TaskViewSet(viewsets.ModelViewSet):
-    queryset = Task.objects.all()
+    queryset = Task.objects.select_related('assigned_to', 'meeting').order_by('-created_at')
     serializer_class = TaskSerializer
+
+    def list(self, request, *args, **kwargs):
+        queryset = self.filter_queryset(self.get_queryset())
+        try:
+            limit = int(request.query_params.get('limit', 1000))
+        except (TypeError, ValueError):
+            limit = 1000
+        limit = max(1, min(limit, 2000))
+        page = queryset[:limit]
+        return Response(self.get_serializer(page, many=True).data)
 
     def perform_create(self, serializer):
         serializer.save(source='manual')
