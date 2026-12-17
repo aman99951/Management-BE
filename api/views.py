@@ -361,10 +361,10 @@ class TaskViewSet(viewsets.ModelViewSet):
     def list(self, request, *args, **kwargs):
         queryset = self.filter_queryset(self.get_queryset())
         try:
-            limit = int(request.query_params.get('limit', 1000))
+            limit = int(request.query_params.get('limit', 100))
         except (TypeError, ValueError):
-            limit = 1000
-        limit = max(1, min(limit, 2000))
+            limit = 100
+        limit = max(1, min(limit, 200))
         page = queryset[:limit]
         return Response(self.get_serializer(page, many=True).data)
 
