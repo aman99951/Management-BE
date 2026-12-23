@@ -374,3 +374,14 @@ class TaskListPaginationTests(TestCase):
 
         detail_response = self.client.get(f'/api/tasks/{task.id}/')
         self.assertEqual(detail_response.data['description'], 'Long details loaded on demand.')
+
+    def test_task_list_can_page_a_status_column_and_returns_column_counts(self):
+        completed_task = Task.objects.create(title='Completed task', status='completed')
+
+        response = self.client.get('/api/tasks/?status=completed&limit=1&offset=0&include_count=1')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['count'], 1)
+        self.assertEqual(response.data['status_counts']['pending'], 5)
+        self.assertEqual(response.data['status_counts']['completed'], 1)
+        self.assertEqual(response.data['results'][0]['id'], completed_task.id)

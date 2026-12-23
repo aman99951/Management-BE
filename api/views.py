@@ -365,6 +365,9 @@ class TaskViewSet(viewsets.ModelViewSet):
 
     def list(self, request, *args, **kwargs):
         queryset = self.filter_queryset(self.get_queryset())
+        status_filter = request.query_params.get('status')
+        if status_filter in dict(Task.STATUS_CHOICES):
+            queryset = queryset.filter(status=status_filter)
         try:
             limit = int(request.query_params.get('limit', 100))
         except (TypeError, ValueError):
@@ -378,9 +381,15 @@ class TaskViewSet(viewsets.ModelViewSet):
         page = queryset[offset:offset + limit]
         serialized = self.get_serializer(page, many=True).data
         if request.query_params.get('include_count') == '1':
+            status_counts = {status: 0 for status, _ in Task.STATUS_CHOICES}
+            status_counts.update({
+                row['status']: row['count']
+                for row in Task.objects.values('status').annotate(count=Count('id'))
+            })
             return Response({
                 'count': queryset.count(),
                 'results': serialized,
+                'status_counts': status_counts,
                 'limit': limit,
                 'offset': offset,
             })
