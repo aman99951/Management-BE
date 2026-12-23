@@ -1310,7 +1310,6 @@ def fathom_webhook_register_view(request):
     from .models import FathomWebhook
 
     if request.method == 'GET':
-        from .services import list_fathom_webhooks
         # Start with locally registered webhooks
         local = {
             w.webhook_id: {
@@ -1325,18 +1324,9 @@ def fathom_webhook_register_view(request):
             }
             for w in FathomWebhook.objects.all()
         }
-        # Merge in any webhooks Fathom knows about that we don't have locally
-        # (e.g. added manually in Fathom's dashboard)
-        try:
-            for fw in list_fathom_webhooks():
-                wid = fw.get('webhook_id', '')
-                if wid and wid not in local:
-                    local[wid] = fw
-        except Exception as e:
-            print(f"fathom_webhook_register: list from API failed: {e}", file=sys.stderr)
         return Response({
             'webhooks': list(local.values()),
-            'detail': 'Webhooks from local DB and Fathom API.',
+            'detail': 'Locally saved webhook registrations. Fathom does not expose webhook listing.',
         })
 
     if request.method == 'DELETE':
@@ -1361,7 +1351,7 @@ def fathom_webhook_register_view(request):
     results = register_fathom_webhooks(
         destination_url,
         triggered_for=request.data.get('triggered_for'),
-        force=bool(request.data.get('force')),
+        force=bool(request.data.get('force', True)),
     )
     return Response({'results': results})
 

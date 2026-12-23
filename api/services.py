@@ -212,6 +212,10 @@ def register_fathom_webhooks(destination_url, triggered_for=None, force=False):
         try:
             existing = FathomWebhook.objects.filter(api_key=key).first()
             if existing and existing.destination_url == destination_url and not force:
+                # Fathom's webhook GET endpoint returns 404, so the saved row
+                # is the only way to avoid creating a duplicate on a no-op.
+                # The Settings action explicitly sends force=True to replace
+                # a stale registration.
                 entry.update(status="exists", webhook_id=existing.webhook_id, secret=existing.secret)
                 results.append(entry)
                 continue
@@ -243,6 +247,23 @@ def register_fathom_webhooks(destination_url, triggered_for=None, force=False):
                         "triggered_for": triggered_for,
                     },
                 )
+                # Create first so there is no delivery gap, then remove the
+                # previous registration if this was a forced replacement or
+                # destination change. A stale old ID (404) is already gone.
+                if existing and existing.webhook_id and existing.webhook_id != webhook_id:
+                    try:
+                        old_resp = requests.delete(
+                            f"{FATHOM_API_BASE}/webhooks/{existing.webhook_id}",
+                            headers={"X-Api-Key": key},
+                            timeout=30,
+                        )
+                        if old_resp.status_code not in (200, 204, 404):
+                            entry["detail"] = (
+                                "New webhook registered, but old webhook cleanup failed: "
+                                f"Fathom responded {old_resp.status_code}: {old_resp.text[:160]}"
+                            )
+                    except requests.RequestException as e:
+                        entry["detail"] = f"New webhook registered, but old webhook cleanup failed: {e}"
                 entry.update(status="created", webhook_id=webhook_id, secret=secret)
             else:
                 entry["detail"] = f"Fathom responded {resp.status_code}: {resp.text[:200]}"

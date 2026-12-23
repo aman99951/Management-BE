@@ -16,6 +16,13 @@ class ModelError(Exception):
     message so the UI can tell the operator to add/change the model."""
 
 
+def _configured_model():
+    model = (settings.OPENROUTER_MODEL or '').strip()
+    if not model:
+        raise ModelError('OPENROUTER_MODEL is not configured. Set it in the backend environment file.')
+    return model
+
+
 def _raise_if_model_error(resp, context):
     """Inspect a non-200 OpenRouter response and raise ModelError for the cases
     an operator needs to fix (rate limit / unavailable / no credits), with a
@@ -71,7 +78,7 @@ def generate_tasks_from_summary(transcript_text, meeting_title, deadline=None, p
         print("OPENROUTER_API_KEY is not set", file=sys.stderr)
         return None
 
-    model = settings.OPENROUTER_MODEL
+    model = _configured_model()
     print(f"Calling OpenRouter model={model} input_len={len(transcript_text)}", file=sys.stderr)
 
     # Split into header (Meeting Title + Transcript:) and body (entries + optional NOTE)
@@ -234,7 +241,7 @@ def enrich_fathom_task_descriptions(transcript_text, meeting_title, fathom_tasks
     if not api_key:
         return None
 
-    model = settings.OPENROUTER_MODEL
+    model = _configured_model()
     if len(transcript_text) > MAX_INPUT_CHARS:
         transcript_text = transcript_text[:MAX_INPUT_CHARS] + "\n\n[Note: transcript truncated due to length]"
 
@@ -319,7 +326,7 @@ def analyze_meeting_for_enhancements(meeting_text, meeting_title, deadline=None,
         print("OPENROUTER_API_KEY is not set", file=sys.stderr)
         return []
 
-    model = settings.OPENROUTER_MODEL
+    model = _configured_model()
 
     # Chunk long meeting texts
     if len(meeting_text) > CHUNK_SIZE:
@@ -460,7 +467,7 @@ def generate_backlog_from_prompt(user_prompt):
         print("OPENROUTER_API_KEY is not set", file=sys.stderr)
         return None
 
-    model = settings.OPENROUTER_MODEL
+    model = _configured_model()
 
     prompt = f"""You are a backlog item generator. Given a user's prompt, generate a clear, structured backlog item.
 
@@ -533,7 +540,7 @@ def classify_fathom_action_items(action_items, transcript_text):
         print("OPENROUTER_API_KEY is not set", file=sys.stderr)
         return {}
 
-    model = settings.OPENROUTER_MODEL
+    model = _configured_model()
 
     # Build item list for the prompt
     items_block = []

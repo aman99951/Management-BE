@@ -5,7 +5,7 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from .models import Employee, Meeting, Task, TaskGenerationJob
+from .models import Employee, FathomConfig, FathomWebhook, Meeting, Task, TaskGenerationJob
 from .jobs import (
     claim_next_queued_job,
     enqueue_task_generation,
@@ -292,3 +292,50 @@ class StatusAndWebhookSweepTests(TestCase):
         self.assertEqual(resp.json()['synced'], 1)
         self.assertEqual(TaskGenerationJob.objects.filter(meeting=self.meeting).count(), 1)
         mock_sweep.assert_called_once_with(budget_seconds=50)
+
+
+class FathomWebhookRegistrationTests(TestCase):
+    def setUp(self):
+        self.key = 'test-fathom-key'
+        self.url = 'https://managepro.example/api/fathom/webhook/'
+        FathomConfig.objects.create(api_keys=[self.key])
+
+    @mock.patch('api.services.requests.delete')
+    @mock.patch('api.services.requests.post')
+    def test_force_replaces_stale_registration(self, mock_post, mock_delete):
+        stale = FathomWebhook.objects.create(
+            api_key=self.key,
+            webhook_id='deleted-webhook',
+            secret='old-secret',
+            destination_url=self.url,
+            triggered_for=['my_recordings'],
+        )
+        mock_post.return_value.status_code = 201
+        mock_post.return_value.json.return_value = {'id': 'new-webhook', 'secret': 'new-secret'}
+        mock_delete.return_value.status_code = 204
+
+        from .services import register_fathom_webhooks
+        results = register_fathom_webhooks(self.url, force=True)
+
+        self.assertEqual(results[0]['status'], 'created')
+        mock_post.assert_called_once()
+        mock_delete.assert_called_once()
+        self.assertIn('deleted-webhook', mock_delete.call_args.args[0])
+        stale.refresh_from_db()
+        self.assertEqual(stale.webhook_id, 'new-webhook')
+        self.assertEqual(stale.secret, 'new-secret')
+
+    @mock.patch('api.services.requests.post')
+    def test_local_registration_is_not_duplicated_without_force(self, mock_post):
+        FathomWebhook.objects.create(
+            api_key=self.key,
+            webhook_id='live-webhook',
+            secret='live-secret',
+            destination_url=self.url,
+            triggered_for=['my_recordings'],
+        )
+        from .services import register_fathom_webhooks
+        results = register_fathom_webhooks(self.url)
+
+        self.assertEqual(results[0]['status'], 'exists')
+        mock_post.assert_not_called()

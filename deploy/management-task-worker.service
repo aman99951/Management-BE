@@ -1,0 +1,18 @@
+[Unit]
+Description=Management Tool task generation worker
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/managepro/Management-BE
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/home/ubuntu/managepro/Management-BE/venv/bin/python manage.py task_worker --poll 5
+Restart=always
+RestartSec=5
+KillSignal=SIGTERM
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target

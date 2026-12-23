@@ -43,6 +43,11 @@ class Command(BaseCommand):
 
         while running[0]:
             close_old_connections()
+            from api.jobs import requeue_stale_running
+            recovered = requeue_stale_running()
+            if recovered:
+                self.stdout.write(f'Requeued {recovered} stale task-generation job(s)')
+                sys.stdout.flush()
             job = (
                 TaskGenerationJob.objects
                 .filter(status='queued')
