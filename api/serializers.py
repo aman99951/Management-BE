@@ -67,6 +67,23 @@ class TaskSerializer(serializers.ModelSerializer):
         data['is_ai_generated'] = instance.pk and True
         return data
 
+
+class TaskBoardSerializer(serializers.ModelSerializer):
+    assigned_to_name = serializers.CharField(source='assigned_to.name', read_only=True, default=None)
+    meeting_title = serializers.CharField(source='meeting.title', read_only=True, default=None)
+    has_description = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Task
+        fields = [
+            'id', 'title', 'assigned_to', 'assigned_to_name', 'meeting',
+            'meeting_title', 'status', 'priority', 'source', 'created_at',
+            'has_description',
+        ]
+
+    def get_has_description(self, obj):
+        return bool(obj.description)
+
 class FathomConfigSerializer(serializers.ModelSerializer):
     class Meta:
         model = FathomConfig

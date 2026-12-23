@@ -339,3 +339,38 @@ class FathomWebhookRegistrationTests(TestCase):
 
         self.assertEqual(results[0]['status'], 'exists')
         mock_post.assert_not_called()
+
+
+class TaskListPaginationTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        for index in range(5):
+            Task.objects.create(title=f'Task {index}')
+
+    def test_task_list_returns_requested_offset_and_total_count(self):
+        response = self.client.get('/api/tasks/?limit=2&offset=2&include_count=1')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['count'], 5)
+        self.assertEqual(response.data['limit'], 2)
+        self.assertEqual(response.data['offset'], 2)
+        self.assertEqual(len(response.data['results']), 2)
+        self.assertEqual(response.data['results'][0]['title'], 'Task 2')
+        self.assertNotIn('description', response.data['results'][0])
+
+    def test_legacy_task_list_still_returns_an_array(self):
+        response = self.client.get('/api/tasks/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIsInstance(response.data, list)
+        self.assertEqual(len(response.data), 5)
+
+    def test_task_description_is_loaded_from_detail_endpoint(self):
+        task = Task.objects.create(title='Task with details', description='Long details loaded on demand.')
+
+        board_response = self.client.get('/api/tasks/?limit=200&offset=0')
+        board_task = next(item for item in board_response.data if item['id'] == task.id)
+        self.assertTrue(board_task['has_description'])
+
+        detail_response = self.client.get(f'/api/tasks/{task.id}/')
+        self.assertEqual(detail_response.data['description'], 'Long details loaded on demand.')

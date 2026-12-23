@@ -24,7 +24,7 @@ from django.db.models.functions import TruncDay
 from django.utils import timezone
 import requests as http_requests
 from .models import Employee, Meeting, Task, FathomConfig, Comment, GoogleCalendarToken, ScheduledMeeting, Notification, BacklogItem, DismissedSuggestion
-from .serializers import EmployeeSerializer, MeetingSerializer, TaskSerializer, FathomConfigSerializer, CommentSerializer, GoogleCalendarTokenSerializer, ScheduledMeetingSerializer, NotificationSerializer, BacklogItemSerializer
+from .serializers import EmployeeSerializer, MeetingSerializer, TaskSerializer, TaskBoardSerializer, FathomConfigSerializer, CommentSerializer, GoogleCalendarTokenSerializer, ScheduledMeetingSerializer, NotificationSerializer, BacklogItemSerializer
 from .email_service import send_action_items_to_assignees, send_meeting_invitation, send_meeting_created_notification, send_task_assignment_email, send_batch_tasks_email
 
 
@@ -355,8 +355,13 @@ class MeetingViewSet(viewsets.ModelViewSet):
         })
 
 class TaskViewSet(viewsets.ModelViewSet):
-    queryset = Task.objects.select_related('assigned_to', 'meeting').order_by('-created_at')
+    queryset = Task.objects.select_related('assigned_to', 'meeting').order_by('-created_at', '-id')
     serializer_class = TaskSerializer
+
+    def get_serializer_class(self):
+        if self.action == 'list':
+            return TaskBoardSerializer
+        return super().get_serializer_class()
 
     def list(self, request, *args, **kwargs):
         queryset = self.filter_queryset(self.get_queryset())
@@ -364,9 +369,22 @@ class TaskViewSet(viewsets.ModelViewSet):
             limit = int(request.query_params.get('limit', 100))
         except (TypeError, ValueError):
             limit = 100
+        try:
+            offset = int(request.query_params.get('offset', 0))
+        except (TypeError, ValueError):
+            offset = 0
         limit = max(1, min(limit, 200))
-        page = queryset[:limit]
-        return Response(self.get_serializer(page, many=True).data)
+        offset = max(0, offset)
+        page = queryset[offset:offset + limit]
+        serialized = self.get_serializer(page, many=True).data
+        if request.query_params.get('include_count') == '1':
+            return Response({
+                'count': queryset.count(),
+                'results': serialized,
+                'limit': limit,
+                'offset': offset,
+            })
+        return Response(serialized)
 
     def perform_create(self, serializer):
         serializer.save(source='manual')
